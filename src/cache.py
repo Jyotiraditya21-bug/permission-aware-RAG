@@ -30,10 +30,19 @@ class CacheEntry:
 
 
 class SemanticCache:
-    def __init__(self, similarity_threshold: float = 0.95, default_ttl_sec: float = 3600.0) -> None:
+    def __init__(
+        self,
+        similarity_threshold: float = 0.95,
+        default_ttl_sec: float = 3600.0,
+        max_entries: int = 256,
+    ) -> None:
         self._entries: list[CacheEntry] = []
         self.similarity_threshold = similarity_threshold
         self.default_ttl_sec = default_ttl_sec
+        self.max_entries = max_entries
+
+    def _prune_expired(self, now: float) -> None:
+        self._entries = [entry for entry in self._entries if entry.expires_at >= now]
 
     def put(
         self,
@@ -47,9 +56,14 @@ class SemanticCache:
     ) -> None:
         if answer.status != "grounded":
             return
-            
+
+        now = time.time()
+        self._prune_expired(now)
+
         ttl = ttl_sec if ttl_sec is not None else self.default_ttl_sec
-        expires_at = time.time() + ttl
+        expires_at = now + ttl
+        if self.max_entries > 0 and len(self._entries) >= self.max_entries:
+            self._entries.pop(0)
         
         evidence_ids = frozenset(c.chunk_id for c in evidence)
         entry = CacheEntry(
@@ -73,6 +87,7 @@ class SemanticCache:
         route: Route,
     ) -> Answer | None:
         now = time.time()
+        self._prune_expired(now)
         scope_fp = fingerprint(scope)
         current_evidence_ids = frozenset(c.chunk_id for c in current_evidence)
         
@@ -80,8 +95,6 @@ class SemanticCache:
         best_sim = -1.0
         
         for entry in self._entries:
-            if entry.expires_at < now:
-                continue
             if entry.scope_fingerprint != scope_fp:
                 continue
             if entry.corpus_version != corpus_version:

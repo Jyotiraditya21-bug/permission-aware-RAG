@@ -60,3 +60,17 @@ def test_cache_expiration():
     
     hit = cache.get((1.0, 0.0), scope, "v1", [ev], "direct-retrieve")
     assert hit is None
+    assert cache._entries == []
+
+
+def test_cache_evicts_oldest_when_max_entries_reached():
+    cache = SemanticCache(similarity_threshold=0.9, max_entries=2)
+    scope = AccessScope(tenant_id="t1", principal_id="u1", group_ids=frozenset(), source_policy_attributes={}, permission_epoch=1)
+    ev = RetrievalResult(chunk_id="c1", text="x", version=Version(document_version="v", corpus_version="v", acl_version="v"), fusion_rank=1)
+
+    for idx in range(3):
+        ans = Answer(status="grounded", text=f"ans-{idx}", citations=(Citation(claim="x", chunk_ids=("c1",)),), route="direct-retrieve", trace_id=f"t{idx}")
+        cache.put(f"q{idx}", (1.0, 0.0), scope, "v1", ans, [ev])
+
+    assert len(cache._entries) == 2
+    assert [e.answer.text for e in cache._entries] == ["ans-1", "ans-2"]
