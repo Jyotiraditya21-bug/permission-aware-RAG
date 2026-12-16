@@ -20,9 +20,13 @@ def validate_citations(
     valid_citations = []
     
     for citation in citations:
+        if not citation.claim.strip():
+            continue
         valid_chunk_ids = tuple(
-            chunk_id for chunk_id in citation.chunk_ids 
-            if chunk_id in valid_ids
+            dict.fromkeys(
+                chunk_id for chunk_id in citation.chunk_ids
+                if chunk_id in valid_ids
+            )
         )
         if valid_chunk_ids:
             valid_citations.append(

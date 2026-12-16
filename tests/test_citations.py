@@ -27,3 +27,17 @@ def test_validate_citations():
     
     assert valid[1].claim == "Partial"
     assert valid[1].chunk_ids == ("c1",)
+
+
+def test_validate_citations_deduplicates_chunk_ids_and_drops_blank_claims():
+    ev = [make_result("c1"), make_result("c2")]
+    citations = [
+        Citation(claim="Duplicate", chunk_ids=("c1", "c2", "c1")),
+        Citation.model_construct(claim="   ", chunk_ids=("c1",)),
+    ]
+
+    valid = validate_citations(citations, ev)
+
+    assert len(valid) == 1
+    assert valid[0].claim == "Duplicate"
+    assert valid[0].chunk_ids == ("c1", "c2")
